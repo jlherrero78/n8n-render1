@@ -1,11 +1,12 @@
 import { test as base, expect } from '@playwright/test';
-import type { N8NStack } from 'n8n-containers/n8n-test-container-creation';
+import type { N8NConfig, N8NStack } from 'n8n-containers/n8n-test-container-creation';
 import { createN8NStack } from 'n8n-containers/n8n-test-container-creation';
 import { ContainerTestHelpers } from 'n8n-containers/n8n-test-container-helpers';
 
 import { setupDefaultInterceptors } from '../config/intercepts';
 import { n8nPage } from '../pages/n8nPage';
 import { ApiHelpers } from '../services/api-helper';
+import { ProxyServer } from '../services/proxy-server';
 import { TestError, type TestRequirements } from '../Types';
 import { setupTestRequirements } from '../utils/requirements';
 
@@ -14,6 +15,7 @@ type TestFixtures = {
 	api: ApiHelpers;
 	baseURL: string;
 	setupRequirements: (requirements: TestRequirements) => Promise<void>;
+	proxyServer: ProxyServer;
 };
 
 type WorkerFixtures = {
@@ -31,6 +33,7 @@ interface ContainerConfig {
 		workers: number;
 	};
 	env?: Record<string, string>;
+	proxyServerEnabled?: boolean;
 }
 
 /**
@@ -65,8 +68,9 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 				return;
 			}
 
-			console.log('Creating container with config:', containerConfig);
-			const container = await createN8NStack(containerConfig);
+			const config: N8NConfig = { proxyServerEnabled: true, ...containerConfig };
+			console.log('Creating container with config:', config);
+			const container = await createN8NStack(config);
 
 			console.log(`Container URL: ${container.baseUrl}`);
 
@@ -157,6 +161,13 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 		};
 
 		await use(setupFunction);
+	},
+
+	proxyServer: async ({ n8nContainer }, use) => {
+		const proxyServer = new ProxyServer(n8nContainer.proxyServerUrl);
+		await proxyServer.loadExpectations();
+
+		await use(proxyServer);
 	},
 });
 
