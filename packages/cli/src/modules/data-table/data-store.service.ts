@@ -189,6 +189,7 @@ export class DataStoreService {
 		returnData = false,
 	) {
 		await this.validateDataStoreExists(dataStoreId, projectId);
+		this.validateAndTransformFilters(dto);
 
 		const columns = await this.dataStoreColumnRepository.getColumns(dataStoreId);
 		if (columns.length === 0) {
@@ -198,15 +199,21 @@ export class DataStoreService {
 		}
 
 		const { data, filter } = dto;
-		if (!filter || Object.keys(filter).length === 0) {
-			throw new DataStoreValidationError('Filter columns must not be empty for updateRow');
+		if (!filter?.filters || filter.filters.length === 0) {
+			throw new DataStoreValidationError('Filter must not be empty for updateRow');
 		}
 		if (!data || Object.keys(data).length === 0) {
 			throw new DataStoreValidationError('Data columns must not be empty for updateRow');
 		}
 
-		this.validateRowsWithColumns([filter], columns, true);
+		// Validate data columns
 		this.validateRowsWithColumns([data], columns, false);
+		// Validate filter columns
+		this.validateRowsWithColumns(
+			filter.filters.map((filter) => ({ [filter.columnName]: filter.value })),
+			columns,
+			true,
+		);
 
 		return await this.dataStoreRowsRepository.updateRow(
 			dataStoreId,
@@ -293,12 +300,15 @@ export class DataStoreService {
 				}
 				break;
 			case 'number':
-				if (typeof cell !== 'number') {
-					throw new DataStoreValidationError(
-						`value '${String(cell)}' does not match column type 'number'`,
-					);
+				if (
+					typeof cell === 'number' ||
+					(typeof cell === 'string' && !Number.isNaN(Number(cell))) // allow numeric strings
+				) {
+					break;
 				}
-				break;
+				throw new DataStoreValidationError(
+					`value '${String(cell)}' does not match column type 'number'`,
+				);
 		}
 	}
 

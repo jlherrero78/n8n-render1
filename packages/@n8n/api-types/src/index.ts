@@ -56,3 +56,8 @@ export {
 	type DataStoreListOptions,
 	dateTimeSchema,
 } from './schemas/data-store.schema';
+
+export type {
+	DataStoreFilter,
+	DataStoreFilterConditionType,
+} from './schemas/data-store-filter.schema';
