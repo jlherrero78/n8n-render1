@@ -630,4 +630,16 @@ export class NodeDetailsViewPage extends BasePage {
 		await input.clear();
 		await input.fill(value);
 	}
+
+	getInputSelect() {
+		return this.page.getByTestId('ndv-input-select').locator('input');
+	}
+
+	getInputTableRows() {
+		return this.getInputTable().locator('tr');
+	}
+
+	getOutputRunSelectorInput() {
+		return this.getOutputPanel().locator('[data-test-id="run-selector"] input');
+	}
 }
