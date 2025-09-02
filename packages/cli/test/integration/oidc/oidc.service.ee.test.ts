@@ -211,8 +211,8 @@ describe('OIDC service', () => {
 
 			// Generate login URL again - should use new configuration
 			const authUrl = await oidcService.generateLoginUrl();
-			expect(authUrl.pathname).toEqual('/auth');
-			expect(authUrl.searchParams.get('client_id')).toEqual('new-client-id');
+			expect(authUrl.url.pathname).toEqual('/auth');
+			expect(authUrl.url.searchParams.get('client_id')).toEqual('new-client-id');
 
 			// Verify discovery was called again due to cache invalidation
 			expect(discoveryMock).toHaveBeenCalledTimes(4); // Initial config, initial login, new config, new login
@@ -248,19 +248,24 @@ describe('OIDC service', () => {
 
 		const authUrl = await oidcService.generateLoginUrl();
 
-		expect(authUrl.pathname).toEqual('/auth');
-		expect(authUrl.searchParams.get('client_id')).toEqual('test-client-id');
-		expect(authUrl.searchParams.get('redirect_uri')).toEqual(
+		expect(authUrl.url.pathname).toEqual('/auth');
+		expect(authUrl.url.searchParams.get('client_id')).toEqual('test-client-id');
+		expect(authUrl.url.searchParams.get('redirect_uri')).toEqual(
 			'http://localhost:5678/rest/sso/oidc/callback',
 		);
-		expect(authUrl.searchParams.get('response_type')).toEqual('code');
-		expect(authUrl.searchParams.get('scope')).toEqual('openid email profile');
+		expect(authUrl.url.searchParams.get('response_type')).toEqual('code');
+		expect(authUrl.url.searchParams.get('scope')).toEqual('openid email profile');
+
+		expect(authUrl.state).toBeDefined();
+		expect(authUrl.state.startsWith('n8n_state:')).toBe(true);
 	});
 
 	describe('loginUser', () => {
 		it('should handle new user login with valid callback URL', async () => {
+			const state = oidcService.generateState();
+			const nonce = oidcService.generateNonce();
 			const callbackUrl = new URL(
-				'http://localhost:5678/rest/sso/oidc/callback?code=valid-code&state=valid-state',
+				`http://localhost:5678/rest/sso/oidc/callback?code=valid-code&state=${state}`,
 			);
 
 			const mockTokens: mocked_oidc_client.TokenEndpointResponse &
@@ -288,7 +293,7 @@ describe('OIDC service', () => {
 				email: 'user2@example.com',
 			});
 
-			const user = await oidcService.loginUser(callbackUrl);
+			const user = await oidcService.loginUser(callbackUrl, state, nonce);
 			expect(user).toBeDefined();
 			expect(user.email).toEqual('user2@example.com');
 
@@ -303,8 +308,10 @@ describe('OIDC service', () => {
 		});
 
 		it('should handle existing user login with valid callback URL', async () => {
+			const state = oidcService.generateState();
+			const nonce = oidcService.generateNonce();
 			const callbackUrl = new URL(
-				'http://localhost:5678/rest/sso/oidc/callback?code=valid-code&state=valid-state',
+				`http://localhost:5678/rest/sso/oidc/callback?code=valid-code&state=${state}`,
 			);
 
 			const mockTokens: mocked_oidc_client.TokenEndpointResponse &
@@ -332,15 +339,17 @@ describe('OIDC service', () => {
 				email: 'user2@example.com',
 			});
 
-			const user = await oidcService.loginUser(callbackUrl);
+			const user = await oidcService.loginUser(callbackUrl, state, nonce);
 			expect(user).toBeDefined();
 			expect(user.email).toEqual('user2@example.com');
 			expect(user.id).toEqual(createdUser.id);
 		});
 
 		it('should sign up the user if user already exists out of OIDC system', async () => {
+			const state = oidcService.generateState();
+			const nonce = oidcService.generateNonce();
 			const callbackUrl = new URL(
-				'http://localhost:5678/rest/sso/oidc/callback?code=valid-code&state=valid-state',
+				`http://localhost:5678/rest/sso/oidc/callback?code=valid-code&state=${state}`,
 			);
 
 			const mockTokens: mocked_oidc_client.TokenEndpointResponse &
@@ -369,14 +378,16 @@ describe('OIDC service', () => {
 				email: 'user1@example.com',
 			});
 
-			const user = await oidcService.loginUser(callbackUrl);
+			const user = await oidcService.loginUser(callbackUrl, state, nonce);
 			expect(user).toBeDefined();
 			expect(user.email).toEqual('user1@example.com');
 		});
 
 		it('should sign in user if OIDC Idp does not have email verified', async () => {
+			const state = oidcService.generateState();
+			const nonce = oidcService.generateNonce();
 			const callbackUrl = new URL(
-				'http://localhost:5678/rest/sso/oidc/callback?code=valid-code&state=valid-state',
+				`http://localhost:5678/rest/sso/oidc/callback?code=valid-code&state=${state}`,
 			);
 
 			const mockTokens: mocked_oidc_client.TokenEndpointResponse &
@@ -405,14 +416,16 @@ describe('OIDC service', () => {
 				email: 'user3@example.com',
 			});
 
-			const user = await oidcService.loginUser(callbackUrl);
+			const user = await oidcService.loginUser(callbackUrl, state, nonce);
 			expect(user).toBeDefined();
 			expect(user.email).toEqual('user3@example.com');
 		});
 
 		it('should throw `BadRequestError` if OIDC Idp does not provide an email', async () => {
+			const state = oidcService.generateState();
+			const nonce = oidcService.generateNonce();
 			const callbackUrl = new URL(
-				'http://localhost:5678/rest/sso/oidc/callback?code=valid-code&state=valid-state',
+				`http://localhost:5678/rest/sso/oidc/callback?code=valid-code&state=${state}`,
 			);
 
 			const mockTokens: mocked_oidc_client.TokenEndpointResponse &
@@ -440,12 +453,16 @@ describe('OIDC service', () => {
 				email_verified: true,
 			});
 
-			await expect(oidcService.loginUser(callbackUrl)).rejects.toThrowError(BadRequestError);
+			await expect(oidcService.loginUser(callbackUrl, state, nonce)).rejects.toThrowError(
+				BadRequestError,
+			);
 		});
 
 		it('should throw `BadRequestError` if OIDC Idp provides an invalid email format', async () => {
+			const state = oidcService.generateState();
+			const nonce = oidcService.generateNonce();
 			const callbackUrl = new URL(
-				'http://localhost:5678/rest/sso/oidc/callback?code=valid-code&state=valid-state',
+				`http://localhost:5678/rest/sso/oidc/callback?code=valid-code&state=${state}`,
 			);
 
 			const mockTokens: mocked_oidc_client.TokenEndpointResponse &
@@ -474,7 +491,7 @@ describe('OIDC service', () => {
 				email: 'invalid-email-format',
 			});
 
-			const error = await oidcService.loginUser(callbackUrl).catch((e) => e);
+			const error = await oidcService.loginUser(callbackUrl, state, nonce).catch((e) => e);
 			expect(error.message).toBe('Invalid email format');
 		});
 
@@ -485,8 +502,10 @@ describe('OIDC service', () => {
 			['spaces in@email.com'],
 			['double@@domain.com'],
 		])('should throw `BadRequestError` for invalid email <%s>', async (invalidEmail) => {
+			const state = oidcService.generateState();
+			const nonce = oidcService.generateNonce();
 			const callbackUrl = new URL(
-				'http://localhost:5678/rest/sso/oidc/callback?code=valid-code&state=valid-state',
+				`http://localhost:5678/rest/sso/oidc/callback?code=valid-code&state=${state}`,
 			);
 
 			const mockTokens: mocked_oidc_client.TokenEndpointResponse &
@@ -513,12 +532,16 @@ describe('OIDC service', () => {
 				email: invalidEmail,
 			});
 
-			await expect(oidcService.loginUser(callbackUrl)).rejects.toThrowError(BadRequestError);
+			await expect(oidcService.loginUser(callbackUrl, state, nonce)).rejects.toThrowError(
+				BadRequestError,
+			);
 		});
 
 		it('should throw `ForbiddenError` if OIDC token does not provide claims', async () => {
+			const state = oidcService.generateState();
+			const nonce = oidcService.generateNonce();
 			const callbackUrl = new URL(
-				'http://localhost:5678/rest/sso/oidc/callback?code=valid-code&state=valid-state',
+				`http://localhost:5678/rest/sso/oidc/callback?code=valid-code&state=${state}`,
 			);
 
 			const mockTokens: mocked_oidc_client.TokenEndpointResponse &
@@ -540,7 +563,21 @@ describe('OIDC service', () => {
 				email_verified: true,
 			});
 
-			await expect(oidcService.loginUser(callbackUrl)).rejects.toThrowError(ForbiddenError);
+			await expect(oidcService.loginUser(callbackUrl, state, nonce)).rejects.toThrowError(
+				ForbiddenError,
+			);
+		});
+	});
+
+	describe('State', () => {
+		it('should generate and verify a valid state', () => {
+			const state = oidcService.generateState();
+			expect(state.startsWith('n8n_state:')).toBe(true);
+		});
+
+		it('should generate and verify a valid nonce', () => {
+			const nonce = oidcService.generateNonce();
+			expect(nonce.startsWith('n8n_nonce:')).toBe(true);
 		});
 	});
 });

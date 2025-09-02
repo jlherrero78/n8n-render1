@@ -27,6 +27,7 @@ import {
 	isOidcCurrentAuthenticationMethod,
 	setCurrentAuthenticationMethod,
 } from '../sso-helpers';
+import { randomUUID } from 'crypto';
 
 const DEFAULT_OIDC_CONFIG: OidcConfigDto = {
 	clientId: '',
@@ -76,23 +77,43 @@ export class OidcService {
 		};
 	}
 
-	async generateLoginUrl(): Promise<URL> {
+	generateState(): string {
+		return `n8n_state:${randomUUID()}`;
+	}
+
+	generateNonce(): string {
+		return `n8n_nonce:${randomUUID()}`;
+	}
+
+	async generateLoginUrl(): Promise<{ url: URL; state: string; nonce: string }> {
 		const configuration = await this.getOidcConfiguration();
+
+		const state = this.generateState();
+		const nonce = this.generateNonce();
 
 		const authorizationURL = client.buildAuthorizationUrl(configuration, {
 			redirect_uri: this.getCallbackUrl(),
 			response_type: 'code',
 			scope: 'openid email profile',
 			prompt: 'select_account',
+			state,
+			nonce,
 		});
 
-		return authorizationURL;
+		return { url: authorizationURL, state, nonce };
 	}
 
-	async loginUser(callbackUrl: URL): Promise<User> {
+	async loginUser(
+		callbackUrl: URL,
+		storedState: string | undefined,
+		storedNonce: string | undefined,
+	): Promise<User> {
 		const configuration = await this.getOidcConfiguration();
 
-		const tokens = await client.authorizationCodeGrant(configuration, callbackUrl);
+		const tokens = await client.authorizationCodeGrant(configuration, callbackUrl, {
+			expectedState: storedState,
+			expectedNonce: storedNonce,
+		});
 
 		const claims = tokens.claims();
 
