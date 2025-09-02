@@ -8,6 +8,7 @@ import { useMessage } from '@/composables/useMessage';
 import { MODAL_CONFIRM } from '@/constants';
 import { useDataStoreStore } from '@/features/dataStore/dataStore.store';
 import { useToast } from '@/composables/useToast';
+import { useTelemetry } from '@/composables/useTelemetry';
 
 type Props = {
 	dataStore: DataStore;
@@ -34,6 +35,7 @@ const dataStoreStore = useDataStoreStore();
 const i18n = useI18n();
 const message = useMessage();
 const toast = useToast();
+const telemetry = useTelemetry();
 
 const actions = computed<Array<UserAction<IUser>>>(() => {
 	const availableActions = [
@@ -93,6 +95,13 @@ const deleteDataStore = async () => {
 			throw new Error(i18n.baseText('generic.unknownError'));
 		}
 		emit('onDeleted');
+		telemetry.track('User deleted data table', {
+			data_table_id: props.dataStore.id,
+			data_table_name: props.dataStore.name,
+			data_table_project_id: props.dataStore.projectId,
+			data_table_project_name:
+				props.dataStore.project?.type === 'personal' ? 'personal' : props.dataStore.project?.name,
+		});
 	} catch (error) {
 		toast.showError(error, i18n.baseText('dataStore.delete.error'));
 	}
